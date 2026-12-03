@@ -7,12 +7,14 @@
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint src prisma --no-error-on-unmatched-pattern",
+    "lint": "eslint src prisma test",
     "test": "vitest run",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:e2e": "vitest run -c vitest.e2e.config.ts",
+    "socket:watch": "tsx test/socket-watch.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

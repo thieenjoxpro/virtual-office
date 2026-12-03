@@ -22,3 +22,15 @@ Each entry: what was decided and why (1–3 lines).
 - **`PostToolUse` summary gets a trailing "✓"** so the timeline distinguishes start/finish of a tool call.
 - **Seed is destructive** (wipes all tables) — dev only. Members use generic placeholder names.
 - **Desk layout**: 2×2 desk grid per zone; whiteboard position derived in `@vo/shared` (`whiteboardTile`) rather than stored, so it stays consistent everywhere.
+
+## Phase 3
+
+- **Ingest returns 202** `{ sessionId, status }`; the hook ignores the response anyway.
+- **Hook config precedence: `~/.virtual-office.json` overrides env** (as specified); `OFFICE_CONFIG` can point to another file.
+- **Hook also strips `raw`**: `tool_input`/`tool_response` removed, primitives only, strings ≤500 chars. The API re-sanitizes both (`sanitizeToolInput`, `sanitizeRaw`) — never trust the client.
+- **Hook hard deadline 3s** (failsafe `process.exit(0)`) on top of the 1.5s fetch abort and 1s stdin read cap.
+- **Ended session receiving new events is reopened** (Claude Code `--resume` reuses `session_id`).
+- **Concurrent first events race** on the `(source, externalId)` unique key → catch P2002 and re-read.
+- **Throttler applied only to the ingest controller** (600 req/min per IP); other endpoints are UI-driven.
+- **`member:status` carries the full `session` (or `null` when it closed)** so clients can update without refetching.
+- **DB-backed e2e test is a separate script** (`test:e2e`) so `pnpm test` stays hermetic.

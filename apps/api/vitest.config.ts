@@ -3,5 +3,5 @@ import swc from 'unplugin-swc';
 
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
-  test: { include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'], passWithNoTests: true },
+  test: { include: ['src/**/*.spec.ts'], exclude: ['test/**'], passWithNoTests: true },
 });
