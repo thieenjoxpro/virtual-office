@@ -19,6 +19,10 @@ export const IngestClaudeCodeSchema = z.object({
   hookEvent: z.string().min(1).max(50),
   sessionId: z.string().min(1).max(200),
   cwd: z.string().max(500).optional(),
+  /** Git info resolved by the hook (repo name, worktree folder, branch). Never the remote URL. */
+  project: z.string().max(100).optional(),
+  worktree: z.string().max(100).optional(),
+  branch: z.string().max(200).optional(),
   toolName: z.string().max(100).optional(),
   toolInput: z.record(z.unknown()).optional(),
   raw: z.record(z.unknown()).optional(),
@@ -56,6 +60,10 @@ export const EventsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export type EventsQuery = z.infer<typeof EventsQuerySchema>;
+
+/** Move a worktree (and its open sessions) to another desk. */
+export const BindingPatchSchema = z.object({ memberId: id });
+export type BindingPatchInput = z.infer<typeof BindingPatchSchema>;
 
 export const JoinRoomSchema = z.object({ roomId: id });
 export type JoinRoomInput = z.infer<typeof JoinRoomSchema>;

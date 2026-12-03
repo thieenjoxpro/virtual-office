@@ -5,10 +5,10 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { UnitsModule } from './units/units.module';
-import { MembersModule } from './members/members.module';
 import { TasksModule } from './tasks/tasks.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { IngestModule } from './ingest/ingest.module';
+import { WorkspacesModule } from './workspaces/workspaces.module';
 
 @Module({
   imports: [
@@ -18,9 +18,9 @@ import { IngestModule } from './ingest/ingest.module';
     HealthModule,
     RoomsModule,
     UnitsModule,
-    MembersModule,
     TasksModule,
     SessionsModule,
+    WorkspacesModule,
     IngestModule,
   ],
 })

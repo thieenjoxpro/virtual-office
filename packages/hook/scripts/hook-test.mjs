@@ -3,8 +3,8 @@
  * Simulates a Claude Code session by piping fake hook payloads into office-hook.mjs,
  * exactly like Claude Code would. No Claude Code needed.
  *
- *   pnpm hook:test                       # member agent-alpha, 1.5s between events
- *   pnpm hook:test -- --member an-laptop --delay 500 --end
+ *   pnpm hook:test                       # machine key hook-test (desk assigned per worktree), 1.5s between events
+ *   pnpm hook:test -- --member van-thien --delay 500 --end
  *
  * Reads OFFICE_API_URL / OFFICE_TOKEN from env or the repo .env (VITE_API_URL / INGEST_TOKEN).
  * After sending, verifies through the REST API that the session exists with the expected events.
@@ -39,7 +39,7 @@ function arg(name, fallback) {
 const dotenv = loadDotEnv();
 const apiUrl = process.env.OFFICE_API_URL ?? dotenv.VITE_API_URL ?? 'http://localhost:3001';
 const token = process.env.OFFICE_TOKEN ?? dotenv.INGEST_TOKEN ?? 'change-me';
-const memberKey = String(arg('member', process.env.OFFICE_MEMBER_KEY ?? 'agent-alpha'));
+const memberKey = String(arg('member', process.env.OFFICE_MEMBER_KEY ?? 'hook-test'));
 const delay = Number(arg('delay', 1500));
 const end = arg('end', false) === true;
 const sessionId = `hook-test-${Date.now()}`;
@@ -117,9 +117,7 @@ for (const room of rooms) {
   }
 }
 if (!detail) {
-  console.error(
-    `✗ Session ${sessionId} not found. Check OFFICE_TOKEN / INGEST_TOKEN and memberKey (see seed output).`,
-  );
+  console.error(`✗ Session ${sessionId} not found. Check OFFICE_TOKEN / INGEST_TOKEN (and the API logs).`);
   process.exit(1);
 }
 const sid = detail.session.id;

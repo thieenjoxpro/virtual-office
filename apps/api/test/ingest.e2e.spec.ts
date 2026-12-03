@@ -19,6 +19,9 @@ import {
   type SessionEventPayload,
 } from '@vo/shared';
 import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { SessionsService } from '../src/sessions/sessions.service';
+import { ABANDONED_AFTER_MS } from '../src/sessions/idle.job';
 import { env } from '../src/env';
 
 let app: INestApplication;
@@ -63,21 +66,98 @@ afterAll(async () => {
   await app?.close();
 });
 
+const snapshot = async () =>
+  (await (await fetch(`${base}/api/rooms/${roomId}/snapshot`)).json()) as RoomSnapshot;
+const deskOf = (snap: RoomSnapshot, externalId: string) =>
+  snap.members.find((m) => m.openSessions.some((s) => s.externalId === externalId));
+
+describe('worktree → desk assignment', () => {
+  const machine = `e2e-machine-${Date.now()}`;
+  const send = (sessionId: string, hookEvent: string, extra: object = {}) =>
+    post('/ingest/claude-code', { memberKey: machine, hookEvent, sessionId, ...extra });
+
+  it('binds a new worktree to a free DEV desk and keeps it there', async () => {
+    const changed = next<{ roomId: string }>(SocketEvents.officeChanged);
+    const s1 = `e2e-wt1-a-${Date.now()}`;
+    const r = await send(s1, 'SessionStart', { project: 'e2e-proj', worktree: 'wt1', branch: 'feat/x' });
+    expect(r.status).toBe(202);
+    await changed;
+    let snap = await snapshot();
+    const desk = deskOf(snap, s1)!;
+    const dev = snap.units.find((u) => u.code === 'DEV')!;
+    expect(desk.unitId).toBe(dev.id);
+    expect(desk.bindings.map((b) => `${b.project}/${b.worktree}`)).toContain('e2e-proj/wt1');
+    const sess = desk.openSessions.find((s) => s.externalId === s1)!;
+    expect(sess.workspace).toBe('e2e-proj/wt1');
+    expect(sess.branch).toBe('feat/x');
+
+    // Second session in the same worktree (Orca tab) → same desk; another worktree → another desk.
+    const s2 = `e2e-wt1-b-${Date.now()}`;
+    const s3 = `e2e-wt2-${Date.now()}`;
+    await send(s2, 'SessionStart', { project: 'e2e-proj', worktree: 'wt1' });
+    await send(s3, 'SessionStart', { cwd: 'C:\\Users\\x\\orca\\workspaces\\e2e-proj\\wt2\\src' });
+    snap = await snapshot();
+    expect(deskOf(snap, s2)?.id).toBe(desk.id);
+    const desk3 = deskOf(snap, s3)!;
+    expect(desk3.id).not.toBe(desk.id);
+    expect(desk3.bindings.map((b) => b.worktree)).toContain('wt2');
+
+    // Desk coordinates come from the computed layout and stay inside the map.
+    for (const m of snap.members) {
+      expect(m.deskX).toBeGreaterThan(0);
+      expect(m.deskY).toBeLessThan(snap.layout.mapH);
+    }
+
+    // Reassign wt2 to the first desk: its open session moves along.
+    const binding = desk3.bindings.find((b) => b.worktree === 'wt2')!;
+    const moved = await fetch(`${base}/api/bindings/${binding.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ memberId: desk.id }),
+    });
+    expect(moved.status).toBe(200);
+    expect(deskOf(await snapshot(), s3)?.id).toBe(desk.id);
+
+    for (const s of [s1, s2, s3]) await send(s, 'SessionEnd');
+  });
+
+  it('closes abandoned sessions so their desk becomes free again', async () => {
+    const id = `e2e-abandoned-${Date.now()}`;
+    await send(id, 'SessionStart', { project: 'e2e-proj', worktree: 'wt-abandoned' });
+    await send(id, 'PreToolUse', { toolName: 'Edit', toolInput: { file_path: '/x.ts' } });
+    const prisma = app.get(PrismaService);
+    await prisma.session.updateMany({
+      where: { externalId: id },
+      data: { lastEventAt: new Date(Date.now() - 3 * 60 * 60_000) },
+    });
+    expect(await app.get(SessionsService).closeAbandonedSessions(ABANDONED_AFTER_MS)).toBeGreaterThan(0);
+    expect(deskOf(await snapshot(), id)).toBeUndefined();
+  });
+
+  it('accepts the installer connection test without storing anything', async () => {
+    const id = `install-check-${Date.now()}`;
+    expect((await send(id, 'SessionStart', { cwd: 'install-check' })).status).toBe(202);
+    expect(deskOf(await snapshot(), id)).toBeUndefined();
+  });
+});
+
 describe('ingest → realtime', () => {
   it('keeps parallel sessions of one member open and shows the most urgent', async () => {
     const a = `e2e-par-a-${Date.now()}`;
     const b = `e2e-par-b-${Date.now()}`;
+    // memberKey equal to a staff hookKey → always that desk.
     const send = (sessionId: string, hookEvent: string, extra: object = {}) =>
-      post('/ingest/claude-code', { memberKey: 'binh-desktop', hookEvent, sessionId, ...extra });
+      post('/ingest/claude-code', { memberKey: 'sang-pham', hookEvent, sessionId, ...extra });
     await send(a, 'SessionStart');
     await send(a, 'PreToolUse', { toolName: 'Edit', toolInput: { file_path: '/x.ts' } });
     await send(b, 'SessionStart', { cwd: 'D:\\work\\repo-wt2' });
     await send(b, 'Notification');
-    const snap = (await (await fetch(`${base}/api/rooms/${roomId}/snapshot`)).json()) as RoomSnapshot;
-    const binh = snap.members.find((m) => m.openSessions.some((s) => s.externalId === a))!;
-    const mine = binh.openSessions.filter((s) => s.externalId === a || s.externalId === b);
+    const snap = await snapshot();
+    const sang = deskOf(snap, a)!;
+    expect(sang.name).toBe('Sang Phạm');
+    const mine = sang.openSessions.filter((s) => s.externalId === a || s.externalId === b);
     expect(mine.map((s) => s.status)).toEqual(['WAITING_INPUT', 'CODING']);
-    expect(binh.activeSession?.status).toBe('WAITING_INPUT');
+    expect(sang.activeSession?.status).toBe('WAITING_INPUT');
     await send(a, 'SessionEnd');
     await send(b, 'SessionEnd');
   });
@@ -86,9 +166,9 @@ describe('ingest → realtime', () => {
     expect((await post('/ingest/claude-code', {}, 'nope')).status).toBe(401);
   });
 
-  it('404 for unknown member', async () => {
-    const r = await post('/ingest/claude-code', { memberKey: 'nobody', hookEvent: 'Stop', sessionId: 'x' });
-    expect(r.status).toBe(404);
+  it('400 for an invalid payload', async () => {
+    const r = await post('/ingest/claude-code', { memberKey: '', hookEvent: 'Stop', sessionId: 'x' });
+    expect(r.status).toBe(400);
   });
 
   it('creates session, derives status and broadcasts', async () => {
@@ -97,11 +177,11 @@ describe('ingest → realtime', () => {
     const evt = next<SessionEventPayload>(SocketEvents.sessionEvent, (p) => p.event.type === 'PreToolUse');
 
     expect(
-      (await post('/ingest/claude-code', { memberKey: 'agent-beta', hookEvent: 'SessionStart', sessionId }))
+      (await post('/ingest/claude-code', { memberKey: 'kieu-duyen', hookEvent: 'SessionStart', sessionId }))
         .status,
     ).toBe(202);
     const r = await post('/ingest/claude-code', {
-      memberKey: 'agent-beta',
+      memberKey: 'kieu-duyen',
       hookEvent: 'PreToolUse',
       sessionId,
       toolName: 'Bash',
@@ -122,7 +202,7 @@ describe('ingest → realtime', () => {
     expect(detail).not.toContain('SHOULD NOT BE STORED');
 
     const end = next<MemberStatusPayload>(SocketEvents.memberStatus, (p) => p.status === 'DONE');
-    await post('/ingest/claude-code', { memberKey: 'agent-beta', hookEvent: 'SessionEnd', sessionId });
+    await post('/ingest/claude-code', { memberKey: 'kieu-duyen', hookEvent: 'SessionEnd', sessionId });
     expect((await end).session).toBeNull();
   });
 });

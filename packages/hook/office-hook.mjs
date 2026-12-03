@@ -8,20 +8,24 @@
  * `${OFFICE_API_URL}/api/ingest/claude-code`. Guarantees:
  *   - never writes to stdout/stderr, always exits 0;
  *   - never waits more than ~1.5s on the network (AbortController), with a hard failsafe;
- *   - never sends file contents: tool_input is reduced to file_path / command / pattern / description.
+ *   - never sends file contents: tool_input is reduced to file_path / command / pattern / description;
+ *   - sends the repo name / worktree folder / branch (git, once per session), never the remote URL.
  *
  * Config: env OFFICE_API_URL, OFFICE_TOKEN, OFFICE_MEMBER_KEY; values in ~/.virtual-office.json
  * ({ "apiUrl", "token", "memberKey" }) override env. OFFICE_CONFIG may point to another file.
  * No dependencies — Node 20+ only.
  */
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NETWORK_TIMEOUT_MS = 1500;
 const STDIN_TIMEOUT_MS = 1000;
 const HARD_DEADLINE_MS = 3000;
+const GIT_TIMEOUT_MS = 500;
 
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' && v.length > 0 ? v : undefined);
@@ -80,6 +84,77 @@ export function trimToolInput(input) {
   return out;
 }
 
+/** Repository name from a remote URL (https / ssh / local path). Never returns the URL itself. */
+export function repoNameFromRemote(url) {
+  const name = str(url)
+    ?.trim()
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/:]/)
+    .pop()
+    ?.replace(/\.git$/i, '');
+  return str(name);
+}
+
+const git = (cwd, args) =>
+  execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    timeout: GIT_TIMEOUT_MS,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
+  }).trim();
+
+/**
+ * { project, worktree, branch } of `cwd`: project = remote repo name (or the main checkout's folder),
+ * worktree = folder of the current worktree. Empty object outside git or on any error.
+ */
+export function gitInfo(cwd) {
+  try {
+    const [top, common, branch] = git(cwd, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--show-toplevel',
+      '--git-common-dir',
+      '--abbrev-ref',
+      'HEAD',
+    ]).split(/\r?\n/);
+    if (!top || !common) return {};
+    let remote;
+    try {
+      remote = repoNameFromRemote(git(cwd, ['config', '--get', 'remote.origin.url']));
+    } catch {
+      // no remote
+    }
+    const mainRepo = basename(common) === '.git' ? basename(dirname(common)) : basename(common);
+    return {
+      project: (remote ?? mainRepo).slice(0, 100),
+      worktree: basename(top).slice(0, 100),
+      branch: branch && branch !== 'HEAD' ? branch.slice(0, 200) : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** git info is resolved once per session (first event) and cached in the temp dir. */
+function cachedGitInfo(sessionId, cwd, hookEvent) {
+  const dir = join(tmpdir(), 'virtual-office-hook');
+  const file = join(dir, `${createHash('sha1').update(`${sessionId}|${cwd}`).digest('hex')}.json`);
+  let info;
+  try {
+    info = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    info = gitInfo(cwd);
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(file, JSON.stringify(info));
+    } catch {
+      // read-only temp dir: resolve again next time
+    }
+  }
+  if (hookEvent === 'SessionEnd') rmSync(file, { force: true });
+  return info;
+}
+
 /** Raw payload minus tool_input/tool_response, primitives only, strings capped. */
 export function trimRaw(payload) {
   const out = {};
@@ -107,11 +182,13 @@ async function main() {
   const sessionId = str(payload.session_id);
   if (!hookEvent || !sessionId) return;
 
+  const cwd = str(payload.cwd);
   const body = {
     memberKey: cfg.memberKey,
     hookEvent,
     sessionId,
-    cwd: str(payload.cwd),
+    cwd,
+    ...(cwd ? cachedGitInfo(sessionId, cwd, hookEvent) : {}),
     toolName: str(payload.tool_name),
     toolInput: trimToolInput(payload.tool_input),
     raw: trimRaw(payload),

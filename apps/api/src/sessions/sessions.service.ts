@@ -148,6 +148,33 @@ export class SessionsService {
   }
 
   /**
+   * Close Claude Code sessions whose SessionEnd never arrived (tab killed, server asleep…):
+   * no event for `idleMs` (WAITING_INPUT: WAITING_STALE_MS). Periodic job, all members —
+   * otherwise an abandoned session would keep its worktree desk busy forever.
+   */
+  async closeAbandonedSessions(idleMs: number): Promise<number> {
+    const now = Date.now();
+    const stale = await this.prisma.session.findMany({
+      where: {
+        endedAt: null,
+        source: 'CLAUDE_CODE',
+        OR: [
+          { status: { not: 'WAITING_INPUT' }, lastEventAt: { lt: new Date(now - idleMs) } },
+          { status: 'WAITING_INPUT', lastEventAt: { lt: new Date(now - WAITING_STALE_MS) } },
+        ],
+      },
+    });
+    for (const s of stale) {
+      const ended = await this.prisma.session.update({
+        where: { id: s.id },
+        data: { status: 'DONE', endedAt: new Date() },
+      });
+      await this.broadcast(toSessionDto(ended), null);
+    }
+    return stale.length;
+  }
+
+  /**
    * Mark open sessions with no event for `idleMs` as IDLE (periodic job).
    * MANUAL sessions are excluded: they have no event stream, the user stops them explicitly.
    */

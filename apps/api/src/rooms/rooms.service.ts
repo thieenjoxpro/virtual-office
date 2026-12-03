@@ -1,7 +1,22 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { arrangeOpenSessions, type MemberDto, type RoomDto, type RoomSnapshot } from '@vo/shared';
+import {
+  AUTO_MEMBER_HIDE_MS,
+  BINDING_ACTIVE_MS,
+  arrangeOpenSessions,
+  computeLayout,
+  type MemberDto,
+  type RoomDto,
+  type RoomSnapshot,
+} from '@vo/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { eventMemberInclude, toEventDto, toSessionDto, toTaskDto, toUnitDto } from '../common/mappers';
+import {
+  eventMemberInclude,
+  toBindingDto,
+  toEventDto,
+  toSessionDto,
+  toTaskDto,
+  toUnitDto,
+} from '../common/mappers';
 
 const MEMBER_EVENTS = 10;
 const ROOM_EVENTS = 30;
@@ -16,16 +31,23 @@ export class RoomsService {
   }
 
   async snapshot(roomId: string): Promise<RoomSnapshot> {
+    const now = Date.now();
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
       include: {
         units: {
-          orderBy: { code: 'asc' },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { code: 'asc' }],
           include: {
             tasks: { orderBy: { createdAt: 'asc' } },
             members: {
-              orderBy: { name: 'asc' },
-              include: { sessions: { where: { endedAt: null } } },
+              orderBy: [{ auto: 'asc' }, { createdAt: 'asc' }, { name: 'asc' }],
+              include: {
+                sessions: { where: { endedAt: null } },
+                bindings: {
+                  where: { lastSeenAt: { gte: new Date(now - BINDING_ACTIVE_MS) } },
+                  orderBy: { lastSeenAt: 'desc' },
+                },
+              },
             },
           },
         },
@@ -33,7 +55,15 @@ export class RoomsService {
     });
     if (!room) throw new NotFoundException(`Room ${roomId} not found`);
 
-    const members = room.units.flatMap((u) => u.members);
+    // Desks created automatically disappear after a week without activity (they come back if needed).
+    const visible = (m: (typeof room.units)[number]['members'][number]) =>
+      !m.auto ||
+      m.sessions.length > 0 ||
+      (m.lastSeenAt !== null && now - m.lastSeenAt.getTime() < AUTO_MEMBER_HIDE_MS);
+    const units = room.units.map((u) => ({ ...u, members: u.members.filter(visible) }));
+
+    const layout = computeLayout(units.map((u) => ({ id: u.id, memberIds: u.members.map((m) => m.id) })));
+    const members = units.flatMap((u) => u.members);
     const memberIds = members.map((m) => m.id);
 
     const [perMember, roomEvents] = await Promise.all([
@@ -55,24 +85,31 @@ export class RoomsService {
       }),
     ]);
 
-    const memberDtos: MemberDto[] = members.map((m, i) => ({
-      id: m.id,
-      unitId: m.unitId,
-      name: m.name,
-      kind: m.kind,
-      avatarKey: m.avatarKey,
-      deskX: m.deskX,
-      deskY: m.deskY,
-      ...arrangeOpenSessions(m.sessions.map(toSessionDto)),
-      recentEvents: (perMember[i] ?? []).map(toEventDto),
-    }));
+    const memberDtos: MemberDto[] = members.map((m, i) => {
+      const desk = layout.desks[m.id] ?? { x: 0, y: 0 };
+      return {
+        id: m.id,
+        unitId: m.unitId,
+        name: m.name,
+        title: m.title,
+        kind: m.kind,
+        avatarKey: m.avatarKey,
+        auto: m.auto,
+        deskX: desk.x,
+        deskY: desk.y,
+        bindings: m.bindings.map(toBindingDto),
+        ...arrangeOpenSessions(m.sessions.map(toSessionDto)),
+        recentEvents: (perMember[i] ?? []).map(toEventDto),
+      };
+    });
 
     return {
       room: { id: room.id, name: room.name },
-      units: room.units.map(toUnitDto),
+      units: units.map((u) => ({ ...toUnitDto(u), ...layout.zones[u.id]! })),
       members: memberDtos,
-      tasks: room.units.flatMap((u) => u.tasks).map(toTaskDto),
+      tasks: units.flatMap((u) => u.tasks).map(toTaskDto),
       recentEvents: roomEvents.map(toEventDto),
+      layout: { mapW: layout.mapW, mapH: layout.mapH, lobby: layout.lobby, spawn: layout.spawn },
       serverTime: new Date().toISOString(),
     };
   }

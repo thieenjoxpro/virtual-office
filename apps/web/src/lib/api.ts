@@ -1,4 +1,5 @@
 import type {
+  BindingDto,
   ManualStartInput,
   RoomDto,
   RoomSnapshot,
@@ -60,4 +61,6 @@ export const api = {
     request<SessionDto>(`/sessions/${id}`, json('PATCH', { taskId })),
   createTask: (input: TaskCreateInput) => request<TaskDto>('/tasks', json('POST', input)),
   patchTask: (id: string, input: TaskPatchInput) => request<TaskDto>(`/tasks/${id}`, json('PATCH', input)),
+  moveBinding: (id: string, memberId: string) =>
+    request<BindingDto>(`/bindings/${id}`, json('PATCH', { memberId })),
 };

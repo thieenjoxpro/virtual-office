@@ -30,6 +30,11 @@ export async function createTask(unitId: string, title: string, assigneeId: stri
   useOfficeStore.getState().applyTask(await api.createTask({ unitId, title, assigneeId }));
 }
 
+/** Move a worktree to another desk; the server broadcasts office:changed → snapshot refetch. */
+export async function moveWorktree(bindingId: string, memberId: string): Promise<void> {
+  await api.moveBinding(bindingId, memberId);
+}
+
 /** Optimistic status move; rolls back on error. */
 export async function moveTask(task: TaskDto, status: TaskStatus): Promise<void> {
   const { applyTask } = useOfficeStore.getState();

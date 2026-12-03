@@ -1,9 +1,17 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma, type Session } from '@prisma/client';
-import { sanitizeToolInput, type IngestClaudeCodeInput, type SessionStatus } from '@vo/shared';
+import {
+  INSTALL_CHECK_PREFIX,
+  resolveWorkspace,
+  sanitizeToolInput,
+  workspaceLabel,
+  type IngestClaudeCodeInput,
+  type SessionStatus,
+  type Workspace,
+} from '@vo/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { MembersService } from '../members/members.service';
-import { SessionsService, type AppliedEvent } from '../sessions/sessions.service';
+import { SessionsService } from '../sessions/sessions.service';
+import { UNKNOWN_PROJECT, WorkspacesService } from '../workspaces/workspaces.service';
 
 /** Other open sessions of the same member idle longer than this are auto-closed. */
 export const STALE_SESSION_MS = 30 * 60_000;
@@ -20,24 +28,34 @@ export function sanitizeRaw(raw: Record<string, unknown> | undefined): Record<st
   return out;
 }
 
+export interface IngestResult {
+  sessionId: string;
+  status: SessionStatus;
+}
+
 @Injectable()
 export class IngestService {
-  private readonly logger = new Logger(IngestService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly members: MembersService,
     private readonly sessions: SessionsService,
+    private readonly workspaces: WorkspacesService,
   ) {}
 
-  async ingestClaudeCode(input: IngestClaudeCodeInput): Promise<AppliedEvent> {
-    const member = await this.members.findByHookKey(input.memberKey);
-    if (!member) {
-      this.logger.warn(`Ingest for unknown memberKey "${input.memberKey}" (event ${input.hookEvent})`);
-      throw new NotFoundException(`Unknown memberKey ${input.memberKey}`);
+  async ingestClaudeCode(input: IngestClaudeCodeInput): Promise<IngestResult> {
+    // The installer's connection test: token already validated by the guard — store nothing.
+    if (input.sessionId.startsWith(INSTALL_CHECK_PREFIX))
+      return { sessionId: input.sessionId, status: 'IDLE' };
+
+    const where = { source_externalId: { source: 'CLAUDE_CODE' as const, externalId: input.sessionId } };
+    // A session never changes desk mid-way (even if its cwd changes): look it up first.
+    let session = await this.prisma.session.findUnique({ where });
+    let workspace: Workspace | null = resolveWorkspace(input);
+    if (!session) {
+      const desk = await this.workspaces.resolveDesk(input);
+      workspace = desk.workspace;
+      session = await this.createSession(desk.memberId, input, workspace);
     }
 
-    let session = await this.upsertSession(member.id, input);
     // Activity on a closed session (e.g. resumed conversation) reopens it.
     if (session.endedAt && input.hookEvent !== 'SessionEnd') {
       session = await this.prisma.session.update({
@@ -46,11 +64,16 @@ export class IngestService {
       });
     }
 
-    await this.sessions.closeStaleSessions(member.id, session.id, STALE_SESSION_MS);
+    await this.workspaces.touch(
+      session.memberId,
+      input.memberKey,
+      workspace ?? { project: UNKNOWN_PROJECT, worktree: input.memberKey },
+    );
+    await this.sessions.closeStaleSessions(session.memberId, session.id, STALE_SESSION_MS);
 
     const toolInput = sanitizeToolInput(input.toolInput);
     const raw = sanitizeRaw(input.raw);
-    return this.sessions.applyEvent(session, {
+    const { session: dto } = await this.sessions.applyEvent(session, {
       type: input.hookEvent,
       toolName: input.toolName ?? null,
       toolInput,
@@ -58,9 +81,14 @@ export class IngestService {
       cwd: input.cwd ?? null,
       payload: { toolInput, raw, cwd: input.cwd ?? null },
     });
+    return { sessionId: dto.id, status: dto.status };
   }
 
-  private async upsertSession(memberId: string, input: IngestClaudeCodeInput): Promise<Session> {
+  private async createSession(
+    memberId: string,
+    input: IngestClaudeCodeInput,
+    workspace: Workspace | null,
+  ): Promise<Session> {
     const where = { source_externalId: { source: 'CLAUDE_CODE' as const, externalId: input.sessionId } };
     try {
       return await this.prisma.session.upsert({
@@ -72,6 +100,8 @@ export class IngestService {
           externalId: input.sessionId,
           status: 'THINKING',
           cwd: input.cwd ?? null,
+          workspace: workspace ? workspaceLabel(workspace) : null,
+          branch: input.branch ?? null,
         },
       });
     } catch (e) {

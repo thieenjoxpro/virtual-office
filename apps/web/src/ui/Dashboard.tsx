@@ -39,9 +39,8 @@ export function Dashboard() {
         .filter((u) => !unitFilter || u.id === unitFilter)
         .map((u) => ({
           unit: u,
-          members: Object.values(members)
-            .filter((m) => m.unitId === u.id)
-            .sort((a, b) => a.name.localeCompare(b.name)),
+          // Snapshot order = floor plan order (staff first, then auto desks).
+          members: Object.values(members).filter((m) => m.unitId === u.id),
         })),
     [unitList, members, unitFilter],
   );
@@ -143,6 +142,12 @@ export function Dashboard() {
                       <td className="border-b border-slate-800 py-2 pl-2">
                         <span className="mr-2">{m.kind === 'AI_AGENT' ? '🤖' : '🧑'}</span>
                         {m.name}
+                        {m.title && <span className="ml-1.5 text-xs text-slate-500">{m.title}</span>}
+                        {m.bindings.length > 0 && (
+                          <span className="ml-2 text-[11px] text-sky-300/80">
+                            📁 {m.bindings.map((b) => b.worktree).join(', ')}
+                          </span>
+                        )}
                       </td>
                       <td className="border-b border-slate-800">
                         <StatusBadge status={session?.status} unitCode={unit.code} />
