@@ -19,6 +19,9 @@ import {
   type SessionEventPayload,
 } from '@vo/shared';
 import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { SessionsService } from '../src/sessions/sessions.service';
+import { ABANDONED_AFTER_MS } from '../src/sessions/idle.job';
 import { env } from '../src/env';
 
 let app: INestApplication;
@@ -116,6 +119,19 @@ describe('worktree → desk assignment', () => {
     expect(deskOf(await snapshot(), s3)?.id).toBe(desk.id);
 
     for (const s of [s1, s2, s3]) await send(s, 'SessionEnd');
+  });
+
+  it('closes abandoned sessions so their desk becomes free again', async () => {
+    const id = `e2e-abandoned-${Date.now()}`;
+    await send(id, 'SessionStart', { project: 'e2e-proj', worktree: 'wt-abandoned' });
+    await send(id, 'PreToolUse', { toolName: 'Edit', toolInput: { file_path: '/x.ts' } });
+    const prisma = app.get(PrismaService);
+    await prisma.session.updateMany({
+      where: { externalId: id },
+      data: { lastEventAt: new Date(Date.now() - 3 * 60 * 60_000) },
+    });
+    expect(await app.get(SessionsService).closeAbandonedSessions(ABANDONED_AFTER_MS)).toBeGreaterThan(0);
+    expect(deskOf(await snapshot(), id)).toBeUndefined();
   });
 
   it('accepts the installer connection test without storing anything', async () => {

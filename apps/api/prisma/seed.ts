@@ -73,6 +73,9 @@ const DEMO_HOOK_KEYS = [
   'quang-pc',
 ];
 
+/** How many demo hookKeys must be present to treat the database as the demo office. */
+const DEMO_WIPE_MIN = 10;
+
 async function wipe(): Promise<void> {
   await prisma.event.deleteMany();
   await prisma.session.deleteMany();
@@ -119,8 +122,11 @@ async function ensureOffice(): Promise<string> {
 async function main(): Promise<void> {
   const boot = process.argv.includes('--boot') || process.argv.includes('--if-empty');
   if (boot) {
+    // Strong fingerprint: (almost) the whole demo roster and no worktree binding yet — a single
+    // member that happens to use one of those keys (e.g. "an-laptop") never triggers the wipe.
     const demo = await prisma.member.count({ where: { hookKey: { in: DEMO_HOOK_KEYS } } });
-    if (demo > 0) {
+    const bindings = await prisma.workspaceBinding.count();
+    if (demo >= DEMO_WIPE_MIN && bindings === 0) {
       console.log(`Removing the demo office (${demo} sample members found)…`);
       await wipe();
     }
