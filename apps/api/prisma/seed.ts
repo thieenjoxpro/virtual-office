@@ -92,6 +92,11 @@ function deskFor(zone: [number, number, number, number], index: number): { x: nu
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
 async function main(): Promise<void> {
+  // `--if-empty`: used on every production boot — seeds a fresh database once, never wipes real data.
+  if (process.argv.includes('--if-empty') && (await prisma.room.count()) > 0) {
+    console.log('Database already has data — skipping seed (--if-empty).');
+    return;
+  }
   for (const u of UNITS) {
     const [x, y, w, h] = u.zone;
     if (x < 0 || y < 0 || x + w > MAP_W || y + h > MAP_H) throw new Error(`Zone ${u.code} out of map`);

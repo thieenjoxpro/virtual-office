@@ -47,6 +47,17 @@ No Docker? Point `DATABASE_URL` in `.env` at any PostgreSQL 16 database (the use
 
 See **[docs/HOOKS_SETUP.md](docs/HOOKS_SETUP.md)** — copy-paste `settings.json` snippets for macOS/Linux/Windows. In short: set `OFFICE_API_URL`, `OFFICE_TOKEN` (= `INGEST_TOKEN`) and `OFFICE_MEMBER_KEY` (a member's `hookKey`), and register `packages/hook/office-hook.mjs` for `SessionStart`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`.
 
+## Deploy on Render (one URL)
+
+The repo ships a Render Blueprint (`render.yaml`) + `Dockerfile`. In production the API also serves the built web app, so the whole office lives on a single URL.
+
+1. Render dashboard → **New → Blueprint** → connect GitHub → pick this repo → **Apply**.
+2. Render creates `virtual-office-db` (Postgres 16, free) and the `virtual-office` web service (Docker, free), with `DATABASE_URL` wired and a random `INGEST_TOKEN`.
+3. On every boot `scripts/start-prod.sh` runs `prisma migrate deploy`, seeds the demo office **only if the database is empty**, then starts the server.
+4. Open `https://<service>.onrender.com`. For hooks use `OFFICE_API_URL=https://<service>.onrender.com` and `OFFICE_TOKEN` = the `INGEST_TOKEN` shown in the service's **Environment** tab. Member `hookKey`s are printed in the first deploy log.
+
+Notes: the free web service sleeps after ~15 min without traffic (first request then takes ~30–60 s); free Postgres instances expire after a limited time (see Render's current free-tier terms). There is no login — anyone with the URL can view and edit tasks/sessions.
+
 ## Scripts
 
 | Command                              | What it does                                                                                                                |

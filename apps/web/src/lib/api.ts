@@ -9,8 +9,13 @@ import type {
   TaskPatchInput,
 } from '@vo/shared';
 
+/**
+ * API base URL. Dev: VITE_API_URL or localhost:3001. Production build without VITE_API_URL:
+ * same origin (the API serves the web app).
+ */
+const configuredApi = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 export const API_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:3001';
+  configuredApi || (import.meta.env.PROD ? window.location.origin : 'http://localhost:3001');
 
 export class ApiError extends Error {
   constructor(

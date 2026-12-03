@@ -1,0 +1,26 @@
+# Render Blueprint: New → Blueprint → pick this repo.
+# Creates a Postgres 16 database and one Docker web service (API + web on a single URL).
+databases:
+  - name: virtual-office-db
+    plan: free
+    postgresMajorVersion: '16'
+    databaseName: office
+    user: office
+
+services:
+  - type: web
+    name: virtual-office
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: virtual-office-db
+          property: connectionString
+      - key: INGEST_TOKEN
+        generateValue: true
+      - key: NODE_ENV
+        value: production
