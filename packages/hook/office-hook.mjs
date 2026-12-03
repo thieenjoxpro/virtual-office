@@ -34,7 +34,8 @@ function readConfig() {
   };
   try {
     const path = process.env.OFFICE_CONFIG || join(homedir(), '.virtual-office.json');
-    const file = JSON.parse(readFileSync(path, 'utf8'));
+    // Strip a UTF-8 BOM (Windows PowerShell 5.1 `Set-Content -Encoding utf8` adds one).
+    const file = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     if (file && typeof file === 'object') {
       cfg.apiUrl = str(file.apiUrl) ?? cfg.apiUrl;
       cfg.token = str(file.token) ?? cfg.token;

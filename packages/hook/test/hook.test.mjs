@@ -42,3 +42,31 @@ test('exits quickly when the API is unreachable', () => {
   assert.equal(r.stdout.toString() + r.stderr.toString(), '');
   assert.ok(Date.now() - t0 < 3500, `took ${Date.now() - t0}ms`);
 });
+
+test('reads a config file that starts with a UTF-8 BOM', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  let body = null;
+  const server = createServer((req, res) => {
+    let d = '';
+    req.on('data', (c) => (d += c));
+    req.on('end', () => {
+      body = JSON.parse(d);
+      res.end('{}');
+    });
+  });
+  await new Promise((r) => server.listen(0, r));
+  const cfg = join(mkdtempSync(join(tmpdir(), 'vo-')), 'cfg.json');
+  const url = `http://127.0.0.1:${server.address().port}`;
+  writeFileSync(cfg, '\uFEFF' + JSON.stringify({ apiUrl: url, token: 't', memberKey: 'm' }));
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [HOOK, 'SessionStart'], {
+    env: { PATH: process.env.PATH, OFFICE_CONFIG: cfg },
+  });
+  child.stdin.end(JSON.stringify({ session_id: 's1' }));
+  await new Promise((r) => child.on('exit', r));
+  server.close();
+  assert.equal(body?.memberKey, 'm');
+});
