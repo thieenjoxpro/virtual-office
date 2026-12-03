@@ -11,3 +11,14 @@ Each entry: what was decided and why (1–3 lines).
 - **Single root `.env`.** API loads it via `dotenv` from `src/env.ts` (validated with zod), Prisma CLI via `dotenv-cli`, Vite via `envDir: '../../'`.
 - **ESLint 10 flat config at the repo root**, non type-aware `typescript-eslint` recommended rules (fast) + `no-explicit-any: error`, Prettier for formatting.
 - **JSON body limit 32KB is global** (`useBodyParser('json', { limit: '32kb' })`) — no endpoint needs bigger bodies.
+
+## Phase 2
+
+- **Extra `GET /api/rooms`** to support the "fallback to first room" rule when `VITE_ROOM_ID` is empty.
+- **Snapshot also returns `recentEvents` (30, room-wide)** so the activity feed renders without extra requests. Per-member `recentEvents` = last 10 events across that member's sessions (not only the open one), so idle members still show history.
+- **One open session per member.** Manual start closes any other open session (with a `manual_stop` event); ingest closes other sessions idle > 30 min.
+- **`SessionsService.applyEvent`** is the single write path for events: creates the event + updates status/lastEventAt/endedAt in one transaction, then broadcasts. Used by manual endpoints and ingest.
+- **Events are paginated newest-first** with cursor = event id (`nextCursor`), page size `limit` (default 50, max 200).
+- **`PostToolUse` summary gets a trailing "✓"** so the timeline distinguishes start/finish of a tool call.
+- **Seed is destructive** (wipes all tables) — dev only. Members use generic placeholder names.
+- **Desk layout**: 2×2 desk grid per zone; whiteboard position derived in `@vo/shared` (`whiteboardTile`) rather than stored, so it stays consistent everywhere.

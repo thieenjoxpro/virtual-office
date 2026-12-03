@@ -6,3 +6,116 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum MemberKind {
+  HUMAN
+  AI_AGENT
+}
+
+enum SessionSource {
+  CLAUDE_CODE
+  MANUAL
+  GITHUB
+}
+
+enum SessionStatus {
+  IDLE
+  THINKING
+  CODING
+  TESTING
+  WAITING_INPUT
+  BLOCKED
+  DONE
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  name      String
+  units     Unit[]
+  createdAt DateTime @default(now())
+}
+
+model Unit {
+  id      String   @id @default(cuid())
+  roomId  String
+  room    Room     @relation(fields: [roomId], references: [id])
+  code    String // "DEV" | "BA" | "FINANCE" | "DESIGN" | ...
+  name    String
+  color   String // hex, used to tint the zone floor
+  zoneX   Int // tile coords of the zone's top-left corner
+  zoneY   Int
+  zoneW   Int
+  zoneH   Int
+  members Member[]
+  tasks   Task[]
+
+  @@unique([roomId, code])
+}
+
+model Member {
+  id        String     @id @default(cuid())
+  unitId    String
+  unit      Unit       @relation(fields: [unitId], references: [id])
+  name      String
+  kind      MemberKind
+  avatarKey String     @default("default")
+  deskX     Int // desk tile coords
+  deskY     Int
+  hookKey   String     @unique // identifier sent by the hook (e.g. "an-laptop")
+  sessions  Session[]
+  tasks     Task[]
+}
+
+model Task {
+  id         String     @id @default(cuid())
+  unitId     String
+  unit       Unit       @relation(fields: [unitId], references: [id])
+  assigneeId String?
+  assignee   Member?    @relation(fields: [assigneeId], references: [id])
+  title      String
+  status     TaskStatus @default(TODO)
+  link       String? // PR / ticket
+  sessions   Session[]
+  updatedAt  DateTime   @updatedAt
+  createdAt  DateTime   @default(now())
+}
+
+model Session {
+  id          String        @id @default(cuid())
+  memberId    String
+  member      Member        @relation(fields: [memberId], references: [id])
+  taskId      String?
+  task        Task?         @relation(fields: [taskId], references: [id])
+  source      SessionSource
+  externalId  String? // Claude Code session_id
+  status      SessionStatus @default(THINKING)
+  cwd         String?
+  startedAt   DateTime      @default(now())
+  endedAt     DateTime?
+  lastEventAt DateTime      @default(now())
+  events      Event[]
+
+  @@unique([source, externalId])
+  @@index([memberId, endedAt])
+}
+
+/// Append-only: never update or delete events.
+model Event {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  type      String // "SessionStart" | "PreToolUse" | ... | "manual_start"
+  toolName  String?
+  summary   String?
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+}
