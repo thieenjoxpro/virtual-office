@@ -1,0 +1,14 @@
+{
+  "name": "@vo/hook",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "office-hook": "./office-hook.mjs"
+  },
+  "scripts": {
+    "typecheck": "node --check office-hook.mjs && node --check scripts/hook-test.mjs",
+    "lint": "eslint .",
+    "test": "node --test test/*.test.mjs"
+  }
+}
