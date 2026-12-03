@@ -3,11 +3,15 @@ import { GameCanvas } from './game/GameCanvas';
 import { gameBus } from './game/gameBus';
 import { startRealtime } from './lib/realtime';
 import { useOfficeStore } from './store/officeStore';
+import { TopBar } from './ui/TopBar';
+import { ActivityFeed } from './ui/ActivityFeed';
+import { Minimap } from './ui/Minimap';
+import { MemberPanel } from './ui/MemberPanel';
+import { UnitBoardPanel } from './ui/UnitBoardPanel';
 
 export function App() {
   const loadState = useOfficeStore((s) => s.loadState);
   const error = useOfficeStore((s) => s.error);
-  const connection = useOfficeStore((s) => s.connection);
   const panel = useOfficeStore((s) => s.panel);
 
   useEffect(() => startRealtime(), []);
@@ -45,14 +49,11 @@ export function App() {
   return (
     <div className="relative h-full w-full">
       <GameCanvas />
-      <div className="absolute left-2 top-2 rounded bg-slate-900/80 px-2 py-1 text-xs">
-        socket: {connection}
-      </div>
-      {panel && (
-        <div className="absolute right-2 top-12 rounded bg-slate-800 p-3 text-sm">
-          {panel.type} {panel.type === 'member' ? panel.memberId : panel.unitId} (Esc)
-        </div>
-      )}
+      <TopBar />
+      <ActivityFeed />
+      <Minimap />
+      {panel?.type === 'member' && <MemberPanel memberId={panel.memberId} />}
+      {panel?.type === 'board' && <UnitBoardPanel unitId={panel.unitId} />}
     </div>
   );
 }

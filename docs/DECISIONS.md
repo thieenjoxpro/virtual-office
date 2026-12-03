@@ -44,3 +44,11 @@ Each entry: what was decided and why (1–3 lines).
 - **Unit filter** = zone highlight + dim other units' workstations (done in the scene, from `unitFilter` in the store).
 - **`window.__office` (store handle) is exposed in dev builds only**, for debugging and scripted UI checks.
 - **"ting" sound is synthesized with WebAudio** (no asset); it fires when a member transitions into WAITING_INPUT and sound is on.
+
+## Phase 5
+
+- **Mutations update the store from the HTTP response immediately** (`lib/actions.ts`); the socket echo is idempotent, so the acting tab feels instant and other tabs update via realtime.
+- **Task drag is optimistic** and rolls back on API error.
+- **Start is offered for any member without an open session** (mainly non-DEV units); **Stop only for MANUAL sessions** — Claude Code sessions are owned by the hook lifecycle.
+- **Member timeline** shows the open session, or the most recent session when the member is offline; it is paginated via `GET /sessions/:id?cursor=` and merged with live `session:event`s.
+- **Feed / timeline strings are Vietnamese UI copy**; status names stay English enums (with "WORKING" for non-DEV units).
