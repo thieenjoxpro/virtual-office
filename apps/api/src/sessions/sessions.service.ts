@@ -138,11 +138,15 @@ export class SessionsService {
     return stale.length;
   }
 
-  /** Mark open sessions with no event for `idleMs` as IDLE (periodic job). */
+  /**
+   * Mark open sessions with no event for `idleMs` as IDLE (periodic job).
+   * MANUAL sessions are excluded: they have no event stream, the user stops them explicitly.
+   */
   async markIdleSessions(idleMs: number): Promise<number> {
     const candidates = await this.prisma.session.findMany({
       where: {
         endedAt: null,
+        source: { not: 'MANUAL' },
         status: { notIn: ['IDLE', 'DONE'] },
         lastEventAt: { lt: new Date(Date.now() - idleMs) },
       },

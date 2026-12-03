@@ -34,3 +34,13 @@ Each entry: what was decided and why (1–3 lines).
 - **Throttler applied only to the ingest controller** (600 req/min per IP); other endpoints are UI-driven.
 - **`member:status` carries the full `session` (or `null` when it closed)** so clients can update without refetching.
 - **DB-backed e2e test is a separate script** (`test:e2e`) so `pnpm test` stays hermetic.
+
+## Phase 4
+
+- **Idle job skips MANUAL sessions.** They have no event stream (BA/Finance/Design click Start/Stop), so "10 min without events" would wrongly turn every manual worker IDLE.
+- **Workstation layout:** desk = 2×1 tiles at `deskX/deskY` (solid), NPC sits on a chair one tile below, facing the desk; name plate above the monitor. The interaction point is the NPC itself, reachable from below/sides.
+- **Phaser only reads the store** through `useOfficeStore.subscribe` and pushes intents through `gameBus`; React opens panels from bus events. Player position is written to the store at ≤10 Hz for the minimap.
+- **Keyboard keys are registered with `enableCapture=false`** and input is ignored while a panel/dashboard is open, so typing in React inputs never moves the player or triggers `E`.
+- **Unit filter** = zone highlight + dim other units' workstations (done in the scene, from `unitFilter` in the store).
+- **`window.__office` (store handle) is exposed in dev builds only**, for debugging and scripted UI checks.
+- **"ting" sound is synthesized with WebAudio** (no asset); it fires when a member transitions into WAITING_INPUT and sound is on.
