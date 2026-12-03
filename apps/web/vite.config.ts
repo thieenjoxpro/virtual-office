@@ -5,4 +5,6 @@ export default defineConfig({
   plugins: [react()],
   envDir: '../../',
   server: { port: 5173, strictPort: true },
+  // Phaser alone is ~1.2 MB minified; it is one cohesive library, so a bigger single chunk is expected.
+  build: { chunkSizeWarningLimit: 1600 },
 });

@@ -52,3 +52,11 @@ Each entry: what was decided and why (1–3 lines).
 - **Start is offered for any member without an open session** (mainly non-DEV units); **Stop only for MANUAL sessions** — Claude Code sessions are owned by the hook lifecycle.
 - **Member timeline** shows the open session, or the most recent session when the member is offline; it is paginated via `GET /sessions/:id?cursor=` and merged with live `session:event`s.
 - **Feed / timeline strings are Vietnamese UI copy**; status names stay English enums (with "WORKING" for non-DEV units).
+
+## Phase 6
+
+- **Tab toggles office ⇄ dashboard** unless focus is in a form field or a panel is open (then Tab keeps normal focus navigation). Inside the dashboard, navigation uses a roving tabindex with arrows, so Tab is free to mean "back to office".
+- **Opening a member from the dashboard remembers it** (`panelFromDashboard`): Esc returns to the dashboard instead of the game.
+- **Stale-while-reconnecting:** on socket loss the UI keeps the last data and shows a banner; on reconnect it re-joins and refetches the snapshot instead of replaying missed events.
+- **`pnpm db:up` uses `docker compose up -d --wait`** so `db:migrate` right after never races Postgres startup; **`pnpm db:seed` builds `@vo/shared` first** (seed imports it), so it works on a fresh clone.
+- **Vite chunk warning limit raised to 1.6 MB** — Phaser is a single ~1.2 MB library; splitting it brings nothing.

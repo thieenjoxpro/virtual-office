@@ -32,6 +32,8 @@ export interface OfficeState {
 
   // UI
   panel: Panel;
+  /** Panel was opened from the dashboard → closing it returns there. */
+  panelFromDashboard: boolean;
   dashboard: boolean;
   unitFilter: string | null;
   soundOn: boolean;
@@ -70,6 +72,7 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
   feed: [],
   clockSkew: 0,
   panel: null,
+  panelFromDashboard: false,
   dashboard: false,
   unitFilter: null,
   soundOn: localStorage.getItem('vo:sound') !== 'off',
@@ -115,9 +118,11 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
 
   applyTask: (task) => set((s) => ({ tasks: { ...s.tasks, [task.id]: task } })),
 
-  openPanel: (panel) => set({ panel, dashboard: false }),
-  closePanel: () => set({ panel: null }),
-  toggleDashboard: (force) => set((s) => ({ dashboard: force ?? !s.dashboard, panel: null })),
+  openPanel: (panel) => set((s) => ({ panel, panelFromDashboard: s.dashboard, dashboard: false })),
+  closePanel: () =>
+    set((s) => (s.panel ? { panel: null, dashboard: s.panelFromDashboard, panelFromDashboard: false } : {})),
+  toggleDashboard: (force) =>
+    set((s) => ({ dashboard: force ?? !s.dashboard, panel: null, panelFromDashboard: false })),
   setUnitFilter: (unitFilter) => set({ unitFilter }),
   toggleSound: () =>
     set((s) => {
