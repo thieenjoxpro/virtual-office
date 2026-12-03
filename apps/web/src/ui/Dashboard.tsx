@@ -5,7 +5,18 @@ import { formatAgo, formatDuration, serverNow, useTick } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
 
 const lastActivity = (m: MemberDto): string | null =>
-  m.activeSession?.lastEventAt ?? m.recentEvents[0]?.createdAt ?? null;
+  m.openSessions
+    .map((x) => x.lastEventAt)
+    .sort()
+    .pop() ??
+  m.recentEvents[0]?.createdAt ??
+  null;
+
+/** Longest-running open session (parallel agents keep the member "on" since the first one started). */
+const firstStart = (m: MemberDto): number | null => {
+  const starts = m.openSessions.map((x) => Date.parse(x.startedAt));
+  return starts.length ? Math.min(...starts) : null;
+};
 
 /**
  * Keyboard-first alternative to the game: every member grouped by unit.
@@ -135,6 +146,11 @@ export function Dashboard() {
                       </td>
                       <td className="border-b border-slate-800">
                         <StatusBadge status={session?.status} unitCode={unit.code} />
+                        {m.openSessions.length > 1 && (
+                          <span className="ml-1 text-xs text-slate-400">
+                            ×{m.openSessions.length} session
+                          </span>
+                        )}
                       </td>
                       <td className="max-w-xs truncate border-b border-slate-800 text-slate-300">
                         {task?.title ?? <span className="text-slate-600">—</span>}
@@ -146,7 +162,7 @@ export function Dashboard() {
                         )}
                       </td>
                       <td className="border-b border-slate-800 pr-2 text-right font-mono text-xs text-slate-400">
-                        {session ? formatDuration(serverNow() - Date.parse(session.startedAt)) : '—'}
+                        {firstStart(m) !== null ? formatDuration(serverNow() - firstStart(m)!) : '—'}
                       </td>
                     </tr>
                   );

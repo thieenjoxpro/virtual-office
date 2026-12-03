@@ -15,6 +15,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { eventMemberInclude, toEventDetailDto, toEventDto, toSessionDto } from '../common/mappers';
 import { RealtimeService } from '../realtime/realtime.service';
 
+/** A session waiting for input is only considered abandoned after this long. */
+export const WAITING_STALE_MS = 12 * 60 * 60_000;
+
 export interface AppliedEvent {
   session: SessionDto;
   event: EventDto;
@@ -118,14 +121,20 @@ export class SessionsService {
     return dto;
   }
 
-  /** Close sessions with no event for `maxIdleMs` (used by ingest). */
+  /** Close the member's other Claude Code sessions with no event for `maxIdleMs` (used by ingest). */
   async closeStaleSessions(memberId: string, exceptId: string | null, maxIdleMs: number): Promise<number> {
+    const now = Date.now();
     const stale = await this.prisma.session.findMany({
       where: {
         memberId,
         endedAt: null,
-        lastEventAt: { lt: new Date(Date.now() - maxIdleMs) },
+        source: 'CLAUDE_CODE',
         ...(exceptId ? { id: { not: exceptId } } : {}),
+        // Parallel agents (Orca, worktrees…): a session waiting for the human is kept much longer.
+        OR: [
+          { status: { not: 'WAITING_INPUT' }, lastEventAt: { lt: new Date(now - maxIdleMs) } },
+          { status: 'WAITING_INPUT', lastEventAt: { lt: new Date(now - WAITING_STALE_MS) } },
+        ],
       },
     });
     for (const s of stale) {
@@ -147,7 +156,8 @@ export class SessionsService {
       where: {
         endedAt: null,
         source: { not: 'MANUAL' },
-        status: { notIn: ['IDLE', 'DONE'] },
+        // WAITING_INPUT stays visible: the agent is blocked on a human, not idle.
+        status: { notIn: ['IDLE', 'DONE', 'WAITING_INPUT'] },
         lastEventAt: { lt: new Date(Date.now() - idleMs) },
       },
     });

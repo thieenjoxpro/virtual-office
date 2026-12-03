@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "hook:test": "node packages/hook/scripts/hook-test.mjs",
     "db:reset": "pnpm --filter @vo/api exec dotenv -e ../../.env -- prisma migrate reset --force --skip-seed && pnpm db:seed",
-    "test:e2e": "turbo run build --filter=@vo/shared && pnpm --filter @vo/api test:e2e"
+    "test:e2e": "turbo run build --filter=@vo/shared && pnpm --filter @vo/api test:e2e",
+    "hook:install": "node packages/hook/scripts/install.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

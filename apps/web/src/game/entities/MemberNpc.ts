@@ -93,7 +93,9 @@ export class MemberNpc {
   }
 
   update(member: MemberDto): void {
-    this.label.setText(member.name);
+    const n = member.openSessions.length;
+    // Parallel agents (Orca / worktrees): show how many sessions run at this desk.
+    this.label.setText(n > 1 ? `${member.name} ×${n}` : member.name);
     this.applyVisual(visualKey(member.activeSession?.status));
   }
 

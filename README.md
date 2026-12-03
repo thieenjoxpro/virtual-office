@@ -45,6 +45,13 @@ No Docker? Point `DATABASE_URL` in `.env` at any PostgreSQL 16 database (the use
 
 ### Connect real Claude Code sessions
 
+One command per machine (keeps other tools' hooks such as Orca, idempotent, tests the connection):
+
+```bash
+node packages/hook/scripts/install.mjs --api-url <URL> --token <INGEST_TOKEN> --member <hookKey>
+```
+
+Let an agent do it: [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md). Manual details:
 See **[docs/HOOKS_SETUP.md](docs/HOOKS_SETUP.md)** — copy-paste `settings.json` snippets for macOS/Linux/Windows. In short: set `OFFICE_API_URL`, `OFFICE_TOKEN` (= `INGEST_TOKEN`) and `OFFICE_MEMBER_KEY` (a member's `hookKey`), and register `packages/hook/office-hook.mjs` for `SessionStart`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`.
 
 ## Deploy on Render (one URL)

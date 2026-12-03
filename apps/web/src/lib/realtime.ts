@@ -65,7 +65,7 @@ export function startRealtime(): () => void {
 
     socket.on(SocketEvents.memberStatus, (p: MemberStatusPayload) => {
       const s = useOfficeStore.getState();
-      const prev = s.members[p.memberId]?.activeSession?.status;
+      const prev = s.members[p.memberId]?.openSessions.find((x) => x.id === p.sessionId)?.status;
       s.applyMemberStatus(p);
       if (p.status === 'WAITING_INPUT' && prev !== 'WAITING_INPUT' && s.soundOn) playTing();
     });

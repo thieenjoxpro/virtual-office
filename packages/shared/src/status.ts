@@ -43,6 +43,45 @@ export function deriveStatus(event: StatusEventInput, prev: SessionStatus): Sess
   }
 }
 
+/** How much a status needs a human's attention (higher = more urgent). */
+export const STATUS_ATTENTION: Record<SessionStatus, number> = {
+  WAITING_INPUT: 6,
+  BLOCKED: 5,
+  TESTING: 4,
+  CODING: 3,
+  THINKING: 2,
+  IDLE: 1,
+  DONE: 0,
+};
+
+interface SessionLike {
+  status: SessionStatus;
+  lastEventAt: string;
+}
+
+/** Most urgent first; ties → most recent activity first. */
+export function compareSessionsByAttention(a: SessionLike, b: SessionLike): number {
+  return (
+    STATUS_ATTENTION[b.status] - STATUS_ATTENTION[a.status] ||
+    Date.parse(b.lastEventAt) - Date.parse(a.lastEventAt)
+  );
+}
+
+/** Sorts open sessions and picks the one representing the member (parallel sessions → most urgent). */
+export function arrangeOpenSessions<T extends SessionLike>(
+  sessions: T[],
+): { openSessions: T[]; activeSession: T | null } {
+  const openSessions = [...sessions].sort(compareSessionsByAttention);
+  return { openSessions, activeSession: openSessions[0] ?? null };
+}
+
+/** Last path segment of a cwd (worktree / project name), Windows or POSIX. */
+export function cwdLabel(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  const parts = cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+  return parts[parts.length - 1] || null;
+}
+
 /** Statuses after which the session is closed (`endedAt` set). */
 export const isTerminalStatus = (s: SessionStatus): boolean => s === 'DONE';
 

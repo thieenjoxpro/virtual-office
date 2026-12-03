@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOfficeStore } from '../store/officeStore';
 import { assignSessionTask, startManualSession, stopSession } from '../lib/actions';
+import { cwdLabel, statusLabel } from '@vo/shared';
+import { STATUS_VISUALS } from '../lib/statusVisuals';
 import { formatClock, formatDuration, serverNow, useTick } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
 import { useSessionTimeline } from './useSessionTimeline';
@@ -15,7 +17,9 @@ export function MemberPanel({ memberId }: { memberId: string }) {
   const [startTaskId, setStartTaskId] = useState('');
   useTick(1000);
 
-  const session = member?.activeSession ?? null;
+  // Parallel agents: the user can pick which open session to inspect (default: the most urgent).
+  const [pickedSessionId, setPickedSessionId] = useState<string | null>(null);
+  const session = member?.openSessions.find((x) => x.id === pickedSessionId) ?? member?.activeSession ?? null;
   const timelineSessionId = session?.id ?? member?.recentEvents[0]?.sessionId ?? null;
   const timeline = useSessionTimeline(timelineSessionId);
 
@@ -77,6 +81,29 @@ export function MemberPanel({ memberId }: { memberId: string }) {
       </header>
 
       <div className="space-y-3 border-b border-slate-700 p-3 text-sm">
+        {member.openSessions.length > 1 && (
+          <div role="tablist" aria-label="Các session đang chạy" className="flex flex-wrap gap-1">
+            {member.openSessions.map((x, i) => {
+              const color = STATUS_VISUALS[x.status].color;
+              const selected = x.id === session?.id;
+              return (
+                <button
+                  key={x.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setPickedSessionId(x.id)}
+                  title={x.cwd ?? undefined}
+                  className={`max-w-[12rem] truncate rounded border px-2 py-0.5 text-[11px] ${selected ? 'bg-slate-700' : 'bg-slate-800/60 hover:bg-slate-800'}`}
+                  style={{ borderColor: color }}
+                >
+                  <span style={{ color }}>●</span> {cwdLabel(x.cwd) ?? `Session ${i + 1}`} ·{' '}
+                  {statusLabel(x.status, unit.code)}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <StatusBadge status={session?.status} unitCode={unit.code} />
           {session && (

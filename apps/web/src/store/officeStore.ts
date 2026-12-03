@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { arrangeOpenSessions } from '@vo/shared';
 import type {
   EventDto,
   MemberDto,
@@ -99,11 +100,10 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
     set((s) => {
       const m = s.members[p.memberId];
       if (!m) return {};
-      let activeSession = m.activeSession;
-      if (p.session) activeSession = p.session;
-      // A closed session only clears the member if it is the one we show.
-      else if (!activeSession || activeSession.id === p.sessionId) activeSession = null;
-      return { members: { ...s.members, [m.id]: { ...m, activeSession } } };
+      // Parallel sessions: replace / drop this one, keep the others, re-pick the most urgent.
+      const others = m.openSessions.filter((x) => x.id !== p.sessionId);
+      const next = arrangeOpenSessions(p.session ? [...others, p.session] : others);
+      return { members: { ...s.members, [m.id]: { ...m, ...next } } };
     }),
 
   applySessionEvent: ({ event }) =>

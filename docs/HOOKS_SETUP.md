@@ -4,6 +4,8 @@
 
 What is sent: `memberKey`, event name, `session_id`, `cwd`, `tool_name` and only `file_path` / `command` (≤200 chars) / `pattern` / `description` from `tool_input`. **File contents, diffs and tool output are never sent.**
 
+> **Fastest way:** `node packages/hook/scripts/install.mjs --api-url <URL> --token <INGEST_TOKEN> --member <hookKey>` — merges the hooks into `~/.claude/settings.json` next to existing ones (e.g. Orca), writes the config file and tests the connection. Step-by-step for an agent (and Orca IDE notes): [AGENT_SETUP.md](AGENT_SETUP.md). The manual steps below do the same thing.
+
 ## 1. Find your `memberKey`
 
 Each member has a `hookKey` (printed by `pnpm db:seed`, e.g. `an-laptop`, `agent-alpha`). That value is your `memberKey`.

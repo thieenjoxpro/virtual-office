@@ -53,6 +53,12 @@ export interface MemberDto {
   avatarKey: string;
   deskX: number;
   deskY: number;
+  /**
+   * All open sessions (several when running parallel agents, e.g. Orca / worktrees).
+   * Ordered by `compareSessionsByAttention` (most urgent first).
+   */
+  openSessions: SessionDto[];
+  /** The session the office shows for this member: `openSessions[0]` or null. */
   activeSession: SessionDto | null;
   recentEvents: EventDto[];
 }

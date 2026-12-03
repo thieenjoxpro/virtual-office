@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { deriveStatus, displayPath, isTerminalStatus, sanitizeToolInput, summarizeEvent } from './status';
+import {
+  arrangeOpenSessions,
+  cwdLabel,
+  deriveStatus,
+  displayPath,
+  isTerminalStatus,
+  sanitizeToolInput,
+  summarizeEvent,
+} from './status';
 import { SESSION_STATUSES } from './enums';
 import { statusLabel, whiteboardTile } from './layout';
 
@@ -160,5 +168,25 @@ describe('helpers', () => {
     expect(statusLabel('CODING', 'DEV')).toBe('CODING');
     expect(statusLabel('WAITING_INPUT')).toBe('WAITING INPUT');
     expect(whiteboardTile({ zoneX: 1, zoneY: 1, zoneW: 18, zoneH: 12 })).toEqual({ x: 16, y: 2, w: 2, h: 1 });
+  });
+});
+
+describe('parallel sessions', () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 0, 1, 0, m)).toISOString();
+  it('picks the most urgent session, then the most recent', () => {
+    const r = arrangeOpenSessions([
+      { id: 'a', status: 'CODING' as const, lastEventAt: at(5) },
+      { id: 'b', status: 'WAITING_INPUT' as const, lastEventAt: at(1) },
+      { id: 'c', status: 'CODING' as const, lastEventAt: at(9) },
+    ]);
+    expect(r.activeSession?.id).toBe('b');
+    expect(r.openSessions.map((s) => s.id)).toEqual(['b', 'c', 'a']);
+    expect(arrangeOpenSessions([]).activeSession).toBeNull();
+  });
+
+  it('cwdLabel', () => {
+    expect(cwdLabel('D:\\work\\repo-feature\\')).toBe('repo-feature');
+    expect(cwdLabel('/home/u/proj')).toBe('proj');
+    expect(cwdLabel(null)).toBeNull();
   });
 });

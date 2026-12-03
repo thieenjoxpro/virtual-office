@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { MemberDto, RoomDto, RoomSnapshot } from '@vo/shared';
+import { arrangeOpenSessions, type MemberDto, type RoomDto, type RoomSnapshot } from '@vo/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { eventMemberInclude, toEventDto, toSessionDto, toTaskDto, toUnitDto } from '../common/mappers';
 
@@ -25,7 +25,7 @@ export class RoomsService {
             tasks: { orderBy: { createdAt: 'asc' } },
             members: {
               orderBy: { name: 'asc' },
-              include: { sessions: { where: { endedAt: null }, orderBy: { lastEventAt: 'desc' }, take: 1 } },
+              include: { sessions: { where: { endedAt: null } } },
             },
           },
         },
@@ -63,7 +63,7 @@ export class RoomsService {
       avatarKey: m.avatarKey,
       deskX: m.deskX,
       deskY: m.deskY,
-      activeSession: m.sessions[0] ? toSessionDto(m.sessions[0]) : null,
+      ...arrangeOpenSessions(m.sessions.map(toSessionDto)),
       recentEvents: (perMember[i] ?? []).map(toEventDto),
     }));
 
