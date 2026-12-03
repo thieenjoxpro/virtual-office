@@ -1,5 +1,13 @@
-import type { Event, Session, Task, Unit } from '@prisma/client';
-import type { EventDetailDto, EventDto, SessionDto, TaskDto, UnitDto } from '@vo/shared';
+import type { Event, Session, Task, Unit, WorkspaceBinding } from '@prisma/client';
+import type { BindingDto, EventDetailDto, EventDto, SessionDto, TaskDto, UnitDto } from '@vo/shared';
+
+export const toBindingDto = (b: WorkspaceBinding): BindingDto => ({
+  id: b.id,
+  memberId: b.memberId,
+  project: b.project,
+  worktree: b.worktree,
+  lastSeenAt: b.lastSeenAt.toISOString(),
+});
 
 export type EventWithMember = Event & { session: { memberId: string } };
 
@@ -14,6 +22,8 @@ export const toSessionDto = (s: Session): SessionDto => ({
   externalId: s.externalId,
   status: s.status,
   cwd: s.cwd,
+  workspace: s.workspace,
+  branch: s.branch,
   startedAt: s.startedAt.toISOString(),
   endedAt: s.endedAt?.toISOString() ?? null,
   lastEventAt: s.lastEventAt.toISOString(),

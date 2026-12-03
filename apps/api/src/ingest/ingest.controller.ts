@@ -15,7 +15,6 @@ export class IngestController {
   async claudeCode(
     @Body(new ZodPipe(IngestClaudeCodeSchema)) body: IngestClaudeCodeInput,
   ): Promise<{ sessionId: string; status: string }> {
-    const { session } = await this.ingest.ingestClaudeCode(body);
-    return { sessionId: session.id, status: session.status };
+    return this.ingest.ingestClaudeCode(body);
   }
 }

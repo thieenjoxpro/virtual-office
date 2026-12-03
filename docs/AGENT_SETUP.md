@@ -2,7 +2,7 @@
 
 Tài liệu này viết để **một agent (Claude Code) trên máy người dùng tự làm từ đầu đến cuối**. Người dùng chỉ cần dán prompt ở mục 0.
 
-Kết quả: mọi session Claude Code trên máy (kể cả nhiều session song song trong Orca IDE / git worktree) được hiển thị realtime tại bàn của một thành viên trong văn phòng ảo.
+Kết quả: mọi session Claude Code trên máy hiện realtime trong văn phòng ảo. **Mỗi git worktree (vd mỗi worktree Orca) tự nhận một bàn ở khu DEV**: lần lượt các dev có tên (Văn Thiện, Sang Phạm, …), hết thì tự tạo bàn mới với tên ngẫu nhiên.
 
 ---
 
@@ -25,12 +25,12 @@ Làm xong thì báo kết quả `--check` và những gì tôi cần tự làm.
 
 ## 1. Thông tin agent cần có
 
-| Tên          | Ví dụ                                            | Nguồn                                                                                        |
-| ------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| API URL      | `https://virtual-office-kf6f.onrender.com`       | Người dùng / trang service trên Render (không có `/` cuối)                                   |
-| Token        | (chuỗi bí mật)                                   | Env `OFFICE_TOKEN`, hoặc hỏi người dùng. Render → service → **Environment** → `INGEST_TOKEN` |
-| memberKey    | `an-laptop`                                      | Người dùng. Danh sách `hookKey` có trong log của lần deploy/seed đầu tiên                    |
-| Thư mục repo | `D:\Dev_Workspace\virtual-office\virtual-office` | Người dùng                                                                                   |
+| Tên          | Ví dụ                                            | Nguồn                                                                                                                               |
+| ------------ | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| API URL      | `https://virtual-office-kf6f.onrender.com`       | Người dùng / trang service trên Render (không có `/` cuối)                                                                          |
+| Token        | (chuỗi bí mật)                                   | Env `OFFICE_TOKEN`, hoặc hỏi người dùng. Render → service → **Environment** → `INGEST_TOKEN`                                        |
+| memberKey    | `an-laptop`                                      | Người dùng. Tên **máy** (tuỳ ý). Đặt bằng `hookKey` của một nhân viên (vd `linh-pham`) để mọi session của máy luôn vào bàn người đó |
+| Thư mục repo | `D:\Dev_Workspace\virtual-office\virtual-office` | Người dùng                                                                                                                          |
 
 **Quy tắc cho agent**
 
@@ -84,7 +84,7 @@ Script sẽ:
 1. Thêm hook `office-hook.mjs` cho `SessionStart`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd` vào `~/.claude/settings.json` — **bên cạnh** hook có sẵn (Orca…), không đụng các cài đặt khác. Chạy lại bao nhiêu lần cũng không bị trùng; đường dẫn cũ được thay bằng đường dẫn mới.
 2. Lần đầu sửa file: lưu bản gốc ở `~/.claude/settings.json.before-virtual-office`.
 3. Ghi `~/.virtual-office.json` (`apiUrl`, `token`, `memberKey`; UTF-8 không BOM).
-4. Đánh thức server (chờ tối đa ~90s với gói Free của Render) và gửi thử 1 session `install-check` → báo **Kết nối OK**, hoặc lỗi rõ ràng: token sai (401), memberKey sai (404), không gọi được API.
+4. Đánh thức server (chờ tối đa ~90s với gói Free của Render) và gửi thử 1 session `install-check` (server không lưu) → báo **Kết nối OK**, hoặc lỗi rõ ràng: token sai (401), không gọi được API.
 
 Mã thoát: `0` OK · `1` lỗi cấu hình (không ghi gì) · `2` đã cài nhưng kiểm tra kết nối thất bại.
 
@@ -102,16 +102,16 @@ Sau đó **người dùng tự làm** (agent nhắc lại trong báo cáo):
 
 1. Khởi động lại Claude Code — **và đóng/mở lại các session trong Orca** — để nạp hook mới. Hook chỉ được nạp khi session khởi động.
 2. Gõ `/hooks` → `PreToolUse` → `*` → thấy dòng `node …/office-hook.mjs PreToolUse` cạnh hook Orca.
-3. Mở web (URL ở trên) → khu DEV → bàn của member đã chọn đổi trạng thái khi Claude làm việc.
+3. Mở web (URL ở trên) → khu DEV → bàn được gán cho worktree đổi trạng thái khi Claude làm việc (bấm `E` vào nhân vật để xem worktree / branch).
 
-## 6. Orca IDE / nhiều session song song
+## 6. Orca IDE / nhiều worktree song song
 
-- Mỗi agent/tab Orca là một session Claude Code riêng (`session_id` riêng) → văn phòng ảo giữ **tất cả** session đang mở của member.
-- NPC hiện session **cần chú ý nhất**: WAITING_INPUT (dấu `!` vàng) > BLOCKED > TESTING > CODING > THINKING > IDLE. Tên trên bàn có `×N` khi chạy N session.
-- Bấm `E` vào NPC → mỗi session là một tab, đặt tên theo thư mục/worktree (`cwd`) → xem timeline, gán task riêng cho từng session.
-- Session đang chờ bạn (WAITING_INPUT) không bị job idle chuyển sang IDLE; chỉ bị coi là bỏ dở sau 12 giờ không có event.
-- Nếu Orca cập nhật và **ghi lại** `settings.json` (mất hook Virtual Office): chạy lại `install.mjs --check`; báo thiếu thì chạy lại lệnh cài ở mục 4.
-- Muốn mỗi agent Orca là một "người" riêng trong văn phòng: tạo thêm member (mỗi người một `hookKey`) trên server, rồi trong worktree của agent đó đặt env `OFFICE_CONFIG` trỏ tới một file cấu hình khác có `memberKey` riêng. (Mặc định: tất cả session trên máy thuộc một member — đơn giản và đủ dùng.)
+- Hook gửi kèm **tên repo, thư mục worktree và branch** (đọc bằng `git` một lần mỗi session; không bao giờ gửi URL remote). Server gán **mỗi worktree một bàn DEV**: bàn đầu tiên không có hoạt động trong 3 ngày (ưu tiên nhân viên có tên), hết bàn thì tạo bàn mới (tên ngẫu nhiên, ẩn sau 7 ngày không dùng).
+- Nhiều tab Orca trong **cùng** worktree → cùng một bàn, tên có `×N`; NPC hiện session cần chú ý nhất: WAITING_INPUT (`!`) > BLOCKED > TESTING > CODING > THINKING > IDLE.
+- Muốn đổi bàn: bấm `E` vào nhân vật → **Worktree của bàn này** → **Chuyển sang…** (session đang mở chuyển theo).
+- Một session không đổi bàn giữa chừng. Session `WAITING_INPUT` không bị chuyển sang IDLE; chỉ bị coi là bỏ dở sau 12 giờ.
+- Không cần `OFFICE_CONFIG` riêng cho từng worktree nữa (cách cũ vẫn chạy: memberKey trùng `hookKey` nhân viên → luôn vào bàn đó).
+- Nếu Orca **ghi lại** `settings.json` (mất hook): chạy `install.mjs --check`; báo thiếu thì chạy lại lệnh cài ở mục 4.
 
 ## 7. Lỗi thường gặp
 
@@ -120,7 +120,6 @@ Sau đó **người dùng tự làm** (agent nhắc lại trong báo cáo):
 | `--check` báo thiếu hook               | Chạy lại lệnh cài ở mục 4                                                                                |
 | `settings.json không phải JSON hợp lệ` | Script không ghi đè. Sửa lỗi cú pháp (hoặc khôi phục `settings.json.before-virtual-office`) rồi chạy lại |
 | `Token sai (401)`                      | Lấy lại `INGEST_TOKEN` trên Render, chạy lại với `--token`                                               |
-| `memberKey ... không tồn tại (404)`    | Dùng một `hookKey` có trong log seed                                                                     |
 | `Không gọi được /api/health`           | Sai URL, mạng chặn, hoặc server đang deploy. Mở URL trên trình duyệt, thử lại                            |
 | `/hooks` không thấy office-hook        | Chưa khởi động lại Claude Code / session Orca                                                            |
 | Mất vài event đầu ngày                 | Gói Free ngủ; hook chỉ chờ 1.5s để không làm chậm Claude. Mở web trước khi làm việc                      |

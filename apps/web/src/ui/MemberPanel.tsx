@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOfficeStore } from '../store/officeStore';
-import { assignSessionTask, startManualSession, stopSession } from '../lib/actions';
+import { assignSessionTask, moveWorktree, startManualSession, stopSession } from '../lib/actions';
 import { cwdLabel, statusLabel } from '@vo/shared';
 import { STATUS_VISUALS } from '../lib/statusVisuals';
 import { formatClock, formatDuration, serverNow, useTick } from '../lib/format';
@@ -11,6 +11,7 @@ export function MemberPanel({ memberId }: { memberId: string }) {
   const member = useOfficeStore((s) => s.members[memberId]);
   const unit = useOfficeStore((s) => (member ? s.units[member.unitId] : undefined));
   const tasks = useOfficeStore((s) => s.tasks);
+  const members = useOfficeStore((s) => s.members);
   const closePanel = useOfficeStore((s) => s.closePanel);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +34,7 @@ export function MemberPanel({ memberId }: { memberId: string }) {
   }, [timeline]);
 
   if (!member || !unit) return null;
+  const moveTargets = Object.values(members).filter((m) => m.id !== member.id);
   const unitTasks = Object.values(tasks).filter((t) => t.unitId === unit.id && t.status !== 'DONE');
   const sessionTask = session?.taskId ? tasks[session.taskId] : undefined;
   const taskOptions =
@@ -66,8 +68,9 @@ export function MemberPanel({ memberId }: { memberId: string }) {
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{member.name}</h2>
           <p className="text-xs text-slate-400">
-            <span style={{ color: unit.color }}>{unit.name}</span> ·{' '}
-            {member.kind === 'AI_AGENT' ? 'AI agent' : 'Human'}
+            <span style={{ color: unit.color }}>{unit.name}</span>
+            {member.title && <> · {member.title}</>}
+            {member.auto && <span className="ml-1 rounded bg-slate-800 px-1 text-[10px]">bàn tự tạo</span>}
           </p>
         </div>
         <button
@@ -93,11 +96,12 @@ export function MemberPanel({ memberId }: { memberId: string }) {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setPickedSessionId(x.id)}
-                  title={x.cwd ?? undefined}
+                  title={[x.workspace, x.branch, x.cwd].filter(Boolean).join(' · ') || undefined}
                   className={`max-w-[12rem] truncate rounded border px-2 py-0.5 text-[11px] ${selected ? 'bg-slate-700' : 'bg-slate-800/60 hover:bg-slate-800'}`}
                   style={{ borderColor: color }}
                 >
-                  <span style={{ color }}>●</span> {cwdLabel(x.cwd) ?? `Session ${i + 1}`} ·{' '}
+                  <span style={{ color }}>●</span>{' '}
+                  {x.workspace?.split('/').pop() ?? cwdLabel(x.cwd) ?? `Session ${i + 1}`} ·{' '}
                   {statusLabel(x.status, unit.code)}
                 </button>
               );
@@ -117,10 +121,47 @@ export function MemberPanel({ memberId }: { memberId: string }) {
             </span>
           )}
         </div>
+        {(session?.workspace || session?.branch) && (
+          <p className="truncate text-xs text-slate-300">
+            {session.workspace && <span>📁 {session.workspace}</span>}
+            {session.branch && <span className="ml-2 font-mono text-slate-400">⎇ {session.branch}</span>}
+          </p>
+        )}
         {session?.cwd && (
           <p className="truncate font-mono text-[11px] text-slate-500" title={session.cwd}>
             {session.cwd}
           </p>
+        )}
+
+        {member.bindings.length > 0 && (
+          <div>
+            <span className="mb-1 block text-xs text-slate-400">Worktree của bàn này</span>
+            <ul className="space-y-1">
+              {member.bindings.map((b) => (
+                <li key={b.id} className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate" title={`${b.project}/${b.worktree}`}>
+                    <span className="text-slate-500">{b.project}/</span>
+                    <span className="text-slate-200">{b.worktree}</span>
+                  </span>
+                  <select
+                    aria-label={`Chuyển ${b.worktree} sang bàn khác`}
+                    className="rounded border border-slate-600 bg-slate-800 px-1 py-0.5 text-[11px]"
+                    value=""
+                    disabled={busy}
+                    onChange={(e) => e.target.value && void run(() => moveWorktree(b.id, e.target.value))}
+                  >
+                    <option value="">Chuyển sang…</option>
+                    {moveTargets.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                        {m.title ? ` (${m.title})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {session ? (

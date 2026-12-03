@@ -8,7 +8,7 @@ What is sent: `memberKey`, event name, `session_id`, `cwd`, `tool_name` and only
 
 ## 1. Find your `memberKey`
 
-Each member has a `hookKey` (printed by `pnpm db:seed`, e.g. `an-laptop`, `agent-alpha`). That value is your `memberKey`.
+`memberKey` names the machine (any value, e.g. `an-laptop`): each git worktree on it gets its own DEV desk automatically. Use a staff `hookKey` (printed by `pnpm db:seed`, e.g. `linh-pham`) instead to pin every session of the machine to that person's desk.
 
 ## 2. Configure the hook
 

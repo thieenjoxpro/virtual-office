@@ -26,6 +26,7 @@ export interface OfficeState {
   units: Record<string, UnitDto>;
   members: Record<string, MemberDto>;
   tasks: Record<string, TaskDto>;
+  layout: RoomSnapshot['layout'];
   /** Newest first. */
   feed: EventDto[];
   /** Offset between server and client clocks (ms), for durations. */
@@ -70,6 +71,7 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
   units: {},
   members: {},
   tasks: {},
+  layout: { mapW: 34, mapH: 11, lobby: { x: 2, y: 2, w: 30, h: 7 }, spawn: { x: 17, y: 5 } },
   feed: [],
   clockSkew: 0,
   panel: null,
@@ -92,6 +94,7 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
       units: byId(snap.units),
       members: byId(snap.members),
       tasks: byId(snap.tasks),
+      layout: snap.layout,
       feed: snap.recentEvents,
       clockSkew: Date.parse(snap.serverTime) - Date.now(),
     }),

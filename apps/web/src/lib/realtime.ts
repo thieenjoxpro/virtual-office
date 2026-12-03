@@ -63,8 +63,17 @@ export function startRealtime(): () => void {
     socket.on('disconnect', () => useOfficeStore.getState().setConnection('disconnected'));
     socket.io.on('reconnect_attempt', () => useOfficeStore.getState().setConnection('connecting'));
 
+    // New desk / department / worktree binding: refetch the snapshot (debounced, bursts are common).
+    let refetch: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefetch = () => {
+      if (refetch) clearTimeout(refetch);
+      refetch = setTimeout(() => void loadSnapshot(roomId), 300);
+    };
+    socket.on(SocketEvents.officeChanged, scheduleRefetch);
+
     socket.on(SocketEvents.memberStatus, (p: MemberStatusPayload) => {
       const s = useOfficeStore.getState();
+      if (!s.members[p.memberId]) return scheduleRefetch();
       const prev = s.members[p.memberId]?.openSessions.find((x) => x.id === p.sessionId)?.status;
       s.applyMemberStatus(p);
       if (p.status === 'WAITING_INPUT' && prev !== 'WAITING_INPUT' && s.soundOn) playTing();

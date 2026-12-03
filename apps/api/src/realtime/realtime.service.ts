@@ -32,6 +32,11 @@ export class RealtimeService {
     this.emit(roomId, SocketEvents.taskUpdated, payload);
   }
 
+  /** Desks, departments or worktree bindings changed: clients refetch the snapshot. */
+  officeChanged(roomId: string): void {
+    this.emit(roomId, SocketEvents.officeChanged, { roomId });
+  }
+
   private emit(roomId: string, event: string, payload: unknown): void {
     if (!this.ns) {
       this.logger.debug(`Socket server not ready, dropping ${event}`);

@@ -70,3 +70,24 @@ test('reads a config file that starts with a UTF-8 BOM', async () => {
   server.close();
   assert.equal(body?.memberKey, 'm');
 });
+
+test('repoNameFromRemote never leaks the URL', async () => {
+  const { repoNameFromRemote } = await import('../office-hook.mjs');
+  assert.equal(
+    repoNameFromRemote('https://user:tok@github.com/org/admission-vlg-hub.git'),
+    'admission-vlg-hub',
+  );
+  assert.equal(repoNameFromRemote('git@github.com:org/virtual-office.git'), 'virtual-office');
+  assert.equal(repoNameFromRemote('D:\\repos\\thing\\'), 'thing');
+  assert.equal(repoNameFromRemote(''), undefined);
+});
+
+test('gitInfo resolves project / worktree for this repo and {} outside git', async () => {
+  const { gitInfo } = await import('../office-hook.mjs');
+  const { tmpdir } = await import('node:os');
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  const info = gitInfo(here);
+  assert.ok(info.project, 'project');
+  assert.ok(info.worktree, 'worktree');
+  assert.deepEqual(gitInfo(tmpdir()), {});
+});

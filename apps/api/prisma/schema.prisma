@@ -46,15 +46,19 @@ model Unit {
   id      String   @id @default(cuid())
   roomId  String
   room    Room     @relation(fields: [roomId], references: [id])
-  code    String // "DEV" | "BA" | "FINANCE" | "DESIGN" | ...
-  name    String
-  color   String // hex, used to tint the zone floor
-  zoneX   Int // tile coords of the zone's top-left corner
-  zoneY   Int
-  zoneW   Int
-  zoneH   Int
-  members Member[]
-  tasks   Task[]
+  code      String // "DEV" | "BA" | "DESIGN" | ...
+  name      String
+  color     String // hex, used to tint the zone floor
+  /// Display order of departments (layout packs zones in this order).
+  sortOrder Int      @default(0)
+  /// Legacy fixed coordinates — the layout is now computed from members (see computeLayout).
+  zoneX     Int      @default(0)
+  zoneY     Int      @default(0)
+  zoneW     Int      @default(0)
+  zoneH     Int      @default(0)
+  createdAt DateTime @default(now())
+  members   Member[]
+  tasks     Task[]
 
   @@unique([roomId, code])
 }
@@ -63,14 +67,36 @@ model Member {
   id        String     @id @default(cuid())
   unitId    String
   unit      Unit       @relation(fields: [unitId], references: [id])
-  name      String
-  kind      MemberKind
-  avatarKey String     @default("default")
-  deskX     Int // desk tile coords
-  deskY     Int
-  hookKey   String     @unique // identifier sent by the hook (e.g. "an-laptop")
-  sessions  Session[]
-  tasks     Task[]
+  name       String
+  title      String? // job title, e.g. "Senior BA"
+  kind       MemberKind
+  avatarKey  String     @default("default")
+  /// Created automatically for a new worktree when every DEV desk was busy.
+  auto       Boolean    @default(false)
+  /// Legacy fixed desk coordinates — computed by the layout now.
+  deskX      Int        @default(0)
+  deskY      Int        @default(0)
+  hookKey    String     @unique // a hook sending this memberKey always lands on this desk
+  createdAt  DateTime   @default(now())
+  lastSeenAt DateTime?
+  sessions   Session[]
+  tasks      Task[]
+  bindings   WorkspaceBinding[]
+}
+
+/// A worktree (project + folder on one machine) assigned to a desk.
+model WorkspaceBinding {
+  id         String   @id @default(cuid())
+  key        String   @unique // workspaceKey(owner, { project, worktree })
+  owner      String // memberKey sent by the hook (machine)
+  project    String
+  worktree   String
+  memberId   String
+  member     Member   @relation(fields: [memberId], references: [id])
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([memberId])
 }
 
 model Task {
@@ -97,6 +123,8 @@ model Session {
   externalId  String? // Claude Code session_id
   status      SessionStatus @default(THINKING)
   cwd         String?
+  workspace   String? // "project/worktree"
+  branch      String?
   startedAt   DateTime      @default(now())
   endedAt     DateTime?
   lastEventAt DateTime      @default(now())
